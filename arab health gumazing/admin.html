@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Gumazing Hydration – Admin Dashboard</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #050505;
+      color: #fff;
+      margin: 0;
+      padding: 20px;
+    }
+    h1 {
+      margin-top: 0;
+    }
+    .card {
+      background: #101010;
+      border-radius: 16px;
+      padding: 16px 20px;
+      margin-bottom: 20px;
+      border: 1px solid #262626;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      padding: 6px 8px;
+      border-bottom: 1px solid #333;
+      text-align: left;
+      word-break: break-word;
+    }
+    th {
+      background: #181818;
+    }
+    button {
+      border-radius: 999px;
+      border: none;
+      padding: 8px 16px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      margin-right: 10px;
+    }
+    .primary {
+      background: #ffd83b;
+      color: #000;
+    }
+    .secondary {
+      background: #333;
+      color: #fff;
+    }
+    .stats-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .badge {
+      background: #222;
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+    }
+    .error {
+      color: #ff6b6b;
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Gumazing Hydration – Admin</h1>
+  <div class="card">
+    <button class="primary" id="loadBtn">Load latest data</button>
+    <button class="secondary" id="downloadBtn">Download CSV</button>
+    <span id="status"></span>
+    <div class="error" id="error"></div>
+  </div>
+
+  <div class="card">
+    <h2>Flavour stats</h2>
+    <div class="stats-list" id="stats"></div>
+  </div>
+
+  <div class="card">
+    <h2>All responses</h2>
+    <div style="overflow-x:auto;">
+      <table id="table">
+        <thead>
+          <tr>
+            <th>Timestamp</th>
+            <th>Name</th>
+            <th>Phone</th>
+            <th>Email</th>
+            <th>Flavour</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz07K8XoJ4bLON7-HqSa4sgbCAAVBFchXXfoJgzbPN-KDkEf1-9UbPmHVQpK8D5qziXgQ/exec"; // same as before
+    const ADMIN_SECRET = "ArabHealth2025!";        // must match Apps Script
+
+    const loadBtn = document.getElementById('loadBtn');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const statusEl = document.getElementById('status');
+    const errorEl = document.getElementById('error');
+    const statsEl = document.getElementById('stats');
+    const tableBody = document.querySelector('#table tbody');
+
+    let lastRows = [];
+
+    loadBtn.addEventListener('click', loadData);
+    downloadBtn.addEventListener('click', downloadCSV);
+
+    async function loadData() {
+      statusEl.textContent = " Loading…";
+      errorEl.textContent = "";
+      statsEl.innerHTML = "";
+      tableBody.innerHTML = "";
+      lastRows = [];
+
+      try {
+        const url = `${APPS_SCRIPT_URL}?secret=${encodeURIComponent(ADMIN_SECRET)}`;
+        const response = await fetch(url);
+        const data = await response.json();
+
+        if (data.status !== 'ok') {
+          throw new Error('Access denied or error from server.');
+        }
+
+        lastRows = data.rows || [];
+        statusEl.textContent = ` Loaded ${lastRows.length} responses.`;
+
+        // Stats
+        const counts = data.flavourCounts || {};
+        Object.keys(counts).forEach(key => {
+          const div = document.createElement('div');
+          div.className = 'badge';
+          div.textContent = `${key}: ${counts[key]}`;
+          statsEl.appendChild(div);
+        });
+
+        // Table
+        lastRows.forEach(row => {
+          const tr = document.createElement('tr');
+          const timestamp = new Date(row.timestamp).toLocaleString();
+          tr.innerHTML = `
+            <td>${timestamp}</td>
+            <td>${row.name || ''}</td>
+            <td>${row.phone || ''}</td>
+            <td>${row.email || ''}</td>
+            <td>${row.flavour || ''}</td>
+          `;
+          tableBody.appendChild(tr);
+        });
+
+      } catch (err) {
+        console.error(err);
+        errorEl.textContent = "Error loading data. Check secret / URL.";
+        statusEl.textContent = "";
+      }
+    }
+
+    function downloadCSV() {
+      if (!lastRows.length) {
+        alert("Load data first.");
+        return;
+      }
+      const header = ['Timestamp', 'Name', 'Phone', 'Email', 'Flavour'];
+      const lines = [header.join(',')];
+
+      lastRows.forEach(row => {
+        const vals = [
+          new Date(row.timestamp).toISOString(),
+          row.name || '',
+          row.phone || '',
+          row.email || '',
+          row.flavour || ''
+        ].map(v => `"${String(v).replace(/"/g, '""')}"`);
+        lines.push(vals.join(','));
+      });
+
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'gumazing-arab-health-responses.csv';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+  </script>
+</body>
+</html>
